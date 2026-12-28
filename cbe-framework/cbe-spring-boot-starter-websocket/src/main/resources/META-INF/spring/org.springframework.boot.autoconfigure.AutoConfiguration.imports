@@ -1,0 +1,2 @@
+cn.cbe.framework.websocket.config.CbeWebSocketAutoConfiguration
+cn.cbe.framework.sse.config.CbeSseAutoConfiguration

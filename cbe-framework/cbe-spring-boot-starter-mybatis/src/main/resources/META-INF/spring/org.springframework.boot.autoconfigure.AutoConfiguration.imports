@@ -1,0 +1,3 @@
+cn.cbe.framework.datasource.config.CbeDataSourceAutoConfiguration
+cn.cbe.framework.mybatis.config.CbeMybatisAutoConfiguration
+cn.cbe.framework.translate.config.CbeTranslateAutoConfiguration

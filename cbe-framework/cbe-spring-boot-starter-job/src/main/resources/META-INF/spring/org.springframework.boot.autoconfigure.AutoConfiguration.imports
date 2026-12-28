@@ -1,0 +1,2 @@
+cn.cbe.framework.quartz.config.CbeXxlJobAutoConfiguration
+cn.cbe.framework.quartz.config.CbeAsyncAutoConfiguration

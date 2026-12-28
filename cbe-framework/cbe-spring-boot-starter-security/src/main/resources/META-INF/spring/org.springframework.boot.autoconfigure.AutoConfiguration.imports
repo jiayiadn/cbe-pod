@@ -1,0 +1,5 @@
+cn.cbe.framework.security.config.CbeSecurityRpcAutoConfiguration
+cn.cbe.framework.security.config.CbeSecurityAutoConfiguration
+cn.cbe.framework.security.config.CbeWebSecurityConfigurerAdapter
+cn.cbe.framework.operatelog.config.CbeOperateLogConfiguration
+cn.cbe.framework.operatelog.config.CbeOperateLogRpcAutoConfiguration

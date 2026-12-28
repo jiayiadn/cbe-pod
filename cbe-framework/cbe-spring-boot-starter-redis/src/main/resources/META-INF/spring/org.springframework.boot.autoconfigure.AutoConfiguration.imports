@@ -1,0 +1,2 @@
+cn.cbe.framework.redis.config.CbeRedisAutoConfiguration
+cn.cbe.framework.redis.config.CbeCacheAutoConfiguration

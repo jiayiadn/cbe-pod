@@ -1,0 +1,3 @@
+cn.cbe.framework.mq.redis.config.CbeRedisMQProducerAutoConfiguration
+cn.cbe.framework.mq.redis.config.CbeRedisMQConsumerAutoConfiguration
+cn.cbe.framework.mq.rabbitmq.config.CbeRabbitMQAutoConfiguration

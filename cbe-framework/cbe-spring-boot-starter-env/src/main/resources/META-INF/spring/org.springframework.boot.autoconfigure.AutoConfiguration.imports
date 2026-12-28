@@ -1,0 +1,2 @@
+cn.cbe.framework.env.config.CbeEnvWebAutoConfiguration
+cn.cbe.framework.env.config.CbeEnvRpcAutoConfiguration

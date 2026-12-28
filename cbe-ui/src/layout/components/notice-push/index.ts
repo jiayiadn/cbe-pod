@@ -1,0 +1,1 @@
+export { default as NoticePush } from './notice-push.vue'

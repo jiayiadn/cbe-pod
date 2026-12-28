@@ -1,0 +1,4 @@
+cn.cbe.framework.datapermission.config.CbeDataPermissionAutoConfiguration
+cn.cbe.framework.datapermission.config.CbeDeptDataPermissionAutoConfiguration
+cn.cbe.framework.datapermission.config.CbeDataPermissionRpcAutoConfiguration
+cn.cbe.framework.datapermission.config.CbeResourceDataPermissionAutoConfiguration

@@ -1,0 +1,8 @@
+cn.cbe.framework.apilog.config.CbeApiLogAutoConfiguration
+cn.cbe.framework.jackson.config.CbeJacksonAutoConfiguration
+cn.cbe.framework.swagger.config.CbeSwaggerAutoConfiguration
+cn.cbe.framework.web.config.CbeWebAutoConfiguration
+cn.cbe.framework.apilog.config.CbeApiLogRpcAutoConfiguration
+cn.cbe.framework.xss.config.CbeXssAutoConfiguration
+cn.cbe.framework.banner.config.CbeBannerAutoConfiguration
+cn.cbe.framework.encrypt.config.CbeApiEncryptAutoConfiguration
