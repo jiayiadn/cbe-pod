@@ -1,11 +1,11 @@
 # 跨境电商订单履约系统：产品 / SKU / 父子体模型设计 v2
 
-> **版本**：**v2.1（定稿版，替代 v2 与 2026-12-28 的 v1）**
+> **版本**：**v2.2（定稿版，替代 v2.1 / v2 / 2026-12-28 的 v1）**
 > **定稿日期**：2026-12-29　**基线仓库**：`cbe-pod`（Spring Boot 3.5.16 / MyBatis-Plus 3.5.18.1 / JDK 17，分支 `trae/agent-2cf5d4046164a832`）
-> **状态**：✅ **已定稿** —— 第 11 节 D1~D7 七个决策点已由用户于 2026-12-29 全部确认，均按默认结论执行。
-> **版本说明**：v2.1 相对 v2 **仅**将 7 个决策点由「待确认」标记为「已确认」并声明定稿；模型分层、表结构、DDL 草案、接口契约、三期划分均无变更。
-> **本轮范围**：只做文档更新与发布，**不写代码**。
-> **评审输入**：技术评审结论「需调整」+ 业务评审结论「需调整」（8 条 P0）。
+> **状态**：✅ **D1~D7 已确认（用户，2026-12-29）且本版保持不变**；业务主管 v2.1 复核的 8 条 P0（3 完整／5 部分）+ 3 条需修正 + 5 条建议已逐条落实，**待业务主管复审**。
+> **版本说明**：v2.2 相对 v2.1 —— 新增 POD 定制参数链路（§4.10、§6.4）、拆单金额分摊算法（§6.6）、费用与利润口径（§6.7）；补齐 `customs_mode` 落列、履约模式承载方案（§4.9 定死）、market↔country 映射、合规汇总口径、组合装嵌套规则统一、逻辑删除第三族（覆盖族）与退货回流缺口标注。表数 32 → 34。
+> **一轮范围**：只改方案，**不写代码**。
+> **评审输入**：技术评审结论「需调整」+ 业务评审结论「需调整」（8 条 P0）+ 业务主管 v2.1 逐条核对意见。
 
 ---
 
@@ -22,7 +22,7 @@ v2 在 v1 的四层模型（L1 款式模板 / L2 变体 / L3 交易实例 / L4 �
 - **多租户、数据权限、区间唯一、逻辑删除语义、事件原子性** 全部落为可机械校验的"设计不变量"（第 1 节 I-1~I-12）。
 - **交付物补齐**：全量 DDL 草案（§8）、字典与菜单清单（附录 B）、接口契约与权限码（§9）、三期划分与验收断言（§10）。
 
-### 0.2 七个决策点速览（详见第 11 节，均 ✅ 已确认（用户，2026-12-29），按默认结论执行）
+### 0.2 七个决策点速览（D1~D7 已于 2026-12-29 确认，v2.2 保持不变）
 
 | 编号 | 决策点 | 默认结论 | 备选 | 状态 |
 |---|---|---|---|---|
@@ -33,6 +33,8 @@ v2 在 v1 的四层模型（L1 款式模板 / L2 变体 / L3 交易实例 / L4 �
 | D5 | shop / order 是否本期范围 | **三期制**：一期 product、二期 shop、三期 order；本期只交付设计 | shop 与 product 同期 | ✅ 已确认（用户，2026-12-29） |
 | D6 | ADR 是否入库 | **入库**（`docs/adr/`），本文第 1 节不变量先行作为替代判据 | 不入库，以本文为判据 | ✅ 已确认（用户，2026-12-29） |
 | D7 | 表前缀 | **`product_` / `shop_` / `order_`**（与模块名、路由、服务名一致） | `pdm_` / `som_` / `ord_` | ✅ 已确认（用户，2026-12-29） |
+
+> v2.2 新增 **D8 履约模式承载层**（L3 仅默认值、实际以 `shop_channel_sku` 承载），由架构师定稿、供用户知会，详见 §11 D8。
 
 ### 0.3 v1 → v2 变更映射（覆盖核对表）
 
@@ -65,6 +67,41 @@ v2 在 v1 的四层模型（L1 款式模板 / L2 变体 / L3 交易实例 / L4 �
 | 技术 P1-11 | EAV 无法高效筛选 | §3.4 |
 | 技术 P1-12 | 枚举/状态机缺失 | §6.5、附录 B |
 
+### 0.4 v2.2 业务复核整改记录
+
+**一、8 条 P0 逐条状态（v2.1 复核：3 完整／5 部分 → v2.2 全部补齐）**
+
+| 条目 | v2.1 复核 | 缺口 | v2.2 整改落点 | v2.2 状态 |
+|---|---|---|---|---|
+| P0-1 价格与币种 | ✅ 完整 | — | 保持 §4.4、§5.4、§6.4；另在 §6.7 补费用与利润口径 | ✅ 完整 |
+| P0-2 多语言 | ✅ 完整 | — | 保持 §3.5、§4.2；另在 §7.3 修正 i18n UK 与逻辑删除冲突 | ✅ 完整 |
+| P0-3 关务 | ⚠️ 部分 | `customs_mode` 无列；`market`↔`dest_country` 无映射 | §4.1/§4.8 落 `customs_mode`；§3.6 新增 `product_market_country` | ✅ 完整 |
+| P0-4 合规分市场 | ✅ 完整 | `compliance_status` 汇总口径未定 | §4.7 明确「按在售市场判定」 | ✅ 完整 |
+| P0-5 履约模式 | ⚠️ 部分 | L3 单值无法表达「US 走 FBA、JP 走 FBM」，且 I-12 禁止新建 L3 | §4.9 **定死**：L3 仅默认值，实际以 `shop_channel_sku.fulfillment_mode` 承载 | ✅ 完整 |
+| P0-6 组合装 | ⚠️ 部分 | `customs_mode` 悬空；嵌套规则两处表述矛盾 | §4.8 落列 + 统一为「BOM 深度 ≤ 3」单一口径 | ✅ 完整 |
+| P0-7 履约拆分 | ⚠️ 部分 | 行级折扣/运费/优惠券分摊空白，子订单无金额 | §6.6 分摊算法；§6.3 补 `discount_amount`/`shipping_amount`/`allocated_fee`；子订单补金额汇总；新增 `order_order_fee` | ✅ 完整 |
+| P0-8 订单快照 | ⚠️ 部分 | `snapshot_json` 缺 `customParams`（v1 有、v2.1 回归） | §4.10 定制参数链路；§6.4 补 `customParams{designFileId,text,position,printMethod,previewUrl}` | ✅ 完整 |
+
+**二、阻断项与需修正项（M-1~M-5，开发前必须完成；M-1/M-2 为业务方标注的阻断项）**
+
+| 编号 | 复核意见 | v2.2 处置 |
+|---|---|---|
+| M-1 | POD 定制参数链路缺失（`order_order_item` 无定制列、快照无 `customParams`） | §4.10 定义定制参数模型与「属订单行、不进变体维度」规则；§6.4 快照补 `customParams`；§6.3 订单行补 `custom_snapshot` 说明 |
+| M-2 | 拆单金额分摊规则空白 | §6.6 给出分摊算法（按行金额占比 + 尾差归最大行 + 部分退款冲减顺序）；§6.3/§8.4 补字段 |
+| M-3 | `customs_mode` 规则悬空（文中提及、两表均无列） | `product_sku.customs_mode` + `product_sku_bundle.customs_mode` 落列，§4.8/§8 同步 |
+| M-4 | 履约模式单值死结 | §4.9 定死「L3 = 默认值 + L4 承载」，`shop_channel_sku` 增 `fulfillment_mode`；`product_sku_fulfillment` 降级为三期可选扩展（决策 D8） |
+| M-5 | 利润口径不闭合（landed_cost 不含仓储费；无佣金/FBA 配送费/支付手续费） | §6.7 定义费用表 `order_order_fee` + 父订单汇总列 + 利润公式；`cost_type` 增「7 仓储」，并明确**仓储费归期间费用、默认不入 `landed_cost`**（可配置纳入） |
+
+**三、建议项（不阻断，已一并修正）**
+
+| 编号 | 复核意见 | v2.2 处置 |
+|---|---|---|
+| S-1 | i18n / 关务 / 属性表逻辑删除与 UK 冲突 | §7.3 新增**第三族「覆盖族」**：`product_sku_i18n`、`product_sku_customs`、`product_variant_attr`、`product_size_mapping`、`product_attr_value_i18n` 改为**覆盖更新（upsert）+ 不提供 delete**；`product_attr_value` 改 `status` 停用 |
+| S-2 | `market` 与 `dest_country` 补映射 | 新增 `product_market_country`（`[平台级]`，`market_code` → `country_code` 一对多），§3.6 + §8.2 DDL |
+| S-3 | `compliance_status` 汇总改为按在售市场判断 | §4.7 改为「取该 SKU 有效 L4 映射对应的 marketplace 集合，逐个校验；不在售市场不计入」 |
+| S-4 | 组合装嵌套规则表述合并统一 | §4.8 统一为单条：**BOM 展开深度 ≤ 3（含自身），禁止自引用与环，组合装→组合装最多再嵌 1 层** |
+| S-5 | 退货回流属已知缺口 | §6.8 明确标注「退货入库/质检/再上架/退款冲减」为**已知缺口**，排入四期；风险登记 R-11 |
+
 ---
 
 ## 1. 设计不变量（Invariants）
@@ -78,13 +115,16 @@ v2 在 v1 的四层模型（L1 款式模板 / L2 变体 / L3 交易实例 / L4 �
 | **I-3** | 平台标识只在 `shop` 域；引用方向固定为 L4 → L3 单向，禁止回灌 | DDL 检查：`shop_*` 表含平台标识，`product_*` 表不含 |
 | **I-4** | 快照只允许出现在订单行与履约单据；主数据表不得冗余上级字段 | `product_sku` 不含 template/variant 业务字段（允许存 `variant_id`） |
 | **I-5** | 所有"区间表"用 `effective_to` 哨兵值 `9999-12-31 23:59:59.000`（非 NULL）+ `UNIQUE (owner..., effective_to)` 保证"至多一条未失效记录" | DDL 检查区间表 UK 结构；集成测试并发改绑不产生两条未失效行 |
-| **I-6** | 区间表禁止逻辑删除（`deleted` 恒 0，不提供 delete 接口）；主数据表允许逻辑删除且 **UK 不含 `deleted`**，删除后编码永久占用 | 接口清单无 `channel-sku/delete`；DDL 中主数据 UK 不含 `deleted` |
+| **I-6** | 表分三族：**主数据族**（逻辑删除，UK 不含 `deleted`，编码永久占用）、**区间/流水族**（只增不改，失效靠 `effective_to`/`status`，不提供 delete）、**覆盖族**（`(owner, key)` 唯一的配置型子表，覆盖更新/upsert，不提供 delete，`deleted` 恒 0） | 接口清单无对应 `delete`；DDL 检查 UK 结构；§7.3 族归属表 |
 | **I-7** | 租户表必须继承 `TenantBaseDO` 且 DDL 含 `tenant_id`；平台级共享表必须加 `@TenantIgnore` 并在 DDL 注释标注 `[平台级]` | 反射单测：所有 `*DO` 必为 `TenantBaseDO` 子类或带 `@TenantIgnore` |
 | **I-8** | 唯一键一律以 `tenant_id` 打头（平台级共享表除外） | DDL 检查 |
 | **I-9** | 价格不落 L3：L3 只有成本基准（`standard_cost` / `cost_currency`）；售价在 `shop_channel_sku_price` | `product_sku` 无 `price`/`sale_price` 字段 |
-| **I-10** | 组合装（`sku_type=3`）一律 `stock_mode=2`（成分推导），**不持有独立库存**；订单行展开成分拣货；BOM 版本写入订单快照 | 单测：组合装 SKU 不允许 `stock_mode=1`；订单行快照含 `bomVersion` |
+| **I-10** | 组合装（`sku_type=3`）一律 `stock_mode=2`（成分推导），**不持有独立库存**；订单行展开成分拣货；BOM 版本写入订单快照；**BOM 展开深度 ≤ 3 且禁止环** | 单测：组合装不允许 `stock_mode=1`；快照含 `bomVersion`；深度 4 的 BOM 保存报错 |
 | **I-11** | 事件必须经 `product_event_outbox` 与业务同事务落库后投递，带 `eventId` / `version` / `changedFields`；消费端按 `eventId` 幂等 | 单测：事务回滚时无消息投递；重复投递消费一次 |
-| **I-12** | `template_code` / `variant_code` / `sku_code` 永不复用；`product_sku.id` 不因改价、改图、换货源、换履约模式而变更 | 代码评审 + 集成测试：改货源后 `product_sku.id` 不变 |
+| **I-12** | `template_code` / `variant_code` / `sku_code` 永不复用；`product_sku.id` 不因改价、改图、换货源、**换履约模式**、换刊登渠道而变更 | 代码评审 + 集成测试：改货源/切 FBA→FBM 后 `product_sku.id` 不变 |
+| **I-13** | **定制参数（POD）只存在于订单行**：不落 `product_sku`、不进 `product_variant_attr`、不作为变体维度；订单行必须落 `customParams` 快照 | 反射单测：`product_sku` 无 `custom*` 字段；快照 Schema 校验 `customParams` 存在性 |
+| **I-14** | **金额守恒**：`Σ(order_order_item.discount_amount + shipping_amount + allocated_fee) == order_order` 对应总额（容差 0.01 且尾差归最大行）；子订单金额之和 == 父订单金额；部分退款后仍守恒 | 单测：三处金额断言 + 尾差归属断言 |
+| **I-15** | **履约模式以渠道为准**：`product_sku.fulfillment_mode` 仅为默认值；同一 SKU 在不同店铺/市场可不同模式，实际取值来自 `shop_channel_sku.fulfillment_mode` | 集成测试：同一 SKU 在美国店 FBA、日本店 FBM，履约链路各取各值且 L3 不变 |
 
 **派生规则**：新增任何表前，先回答三个问题——(a) 租户内还是平台级？(b) 是"主数据"还是"区间/流水"？(c) 是否需要参与数据权限？答案决定基类、UK 形态与是否提供 delete 接口。
 
@@ -122,6 +162,7 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 | `product_variant_attr` | L2 | 租户内 | 否 | 产品开发 | 中 | 同上 |
 | `product_attr_value` / `_i18n` | S1 | 租户内 | 否 | 产品维护 | 低 | — |
 | `product_size_group` / `_mapping` | S1 | 租户内 | 否 | 产品维护 | 低 | — |
+| `product_market_country` | S1 | **平台级**（`@TenantIgnore`） | 否 | 系统/关务 | 低 | — |
 | `product_sku` | L3 | 租户内 | 是 | 运营 | 高 | `PRODUCT_SKU_CHANGED` |
 | `product_sku_i18n` | S1 | 租户内 | 否 | 运营/翻译 | 高 | `PRODUCT_SKU_I18N_CHANGED` |
 | `product_sku_image` | S1 | 租户内 | 否 | 运营/设计 | 高 | `PRODUCT_SKU_CHANGED` |
@@ -143,6 +184,7 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 | `order_shipment` / `_item` | L3' | 租户内 | 是 | 履约 | 高 | `ORDER_SHIPPED` |
 | `order_after_sale` | L3' | 租户内 | 是 | 售后 | 中 | `AFTER_SALE_CREATED` |
 | `order_parse_exception` | L3' | 租户内 | 否 | 抓单 | 高 | — |
+| `order_order_fee` | L3' | 租户内 | 是 | 财务/对账 | 高 | `ORDER_FEE_CHANGED` |
 
 > 说明：`order_*` 属三期范围（D5 已确认：三期制），一期不建表。
 
@@ -221,6 +263,12 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 
 选型理由：Amazon 非变体属性（品牌、商品类型）要求全族一致，品牌必须是受控字典而非自由文本。
 
+**`market` ↔ `dest_country` 映射**（v2.2 新增，修 S-2）：合规按 `market` 组织、关务按 `dest_country` 组织，两者需可换算，否则"欧盟合规已生效但发往 DE 缺申报要素"这类问题无法自动发现。
+
+- `product_market_country`（`[平台级]`，`@TenantIgnore`）：`(market_code, country_code, is_default, sort)`，`UNIQUE (market_code, country_code)`，`KEY (country_code)`。
+- 语义：`market_code` 为业务市场（`EU` / `US` / `JP` / `UK` / `AU` …），`country_code` 为 ISO-3166-1 alpha-2，一个市场对应多个国家（EU → 27 国）。
+- 使用：关务取数时 `market → countries` 展开，逐个国家按 `product_sku_customs` 的「精确国家 → `'*'` 默认」回退取数；任一国家缺关务要素则该市场不可售。合规校验同理反向聚合。
+
 ### 3.7 v1 悬空引用处置表（技术 P1-6）
 
 | v1 字段 | v2 处置 |
@@ -249,8 +297,9 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 | `variant_id` | 可空（组合装不挂变体） |
 | `sku_code` | 内部 SKU，`UNIQUE (tenant_id, sku_code)`，永不复用 |
 | `sku_type` | 1 备货型 / 2 按单生产（POD）/ 3 组合装 |
-| `fulfillment_mode` | 1 FBA / 2 FBM / 3 3PL / 4 POD / 5 预售（字典 `product_fulfillment_mode`） |
+| `fulfillment_mode` | **默认值**：1 FBA / 2 FBM / 3 3PL / 4 POD / 5 预售（字典 `product_fulfillment_mode`）；实际履约模式以 `shop_channel_sku.fulfillment_mode` 为准（I-15、§4.9） |
 | `stock_mode` | 1 实物库存 / 2 成分推导（`sku_type=3` 固定为 2，I-10） |
+| `customs_mode` | 1 按成分分别申报（拆包）/ 2 整体申报；仅 `sku_type=3` 有效，其余固定 2（§4.8） |
 | `purchase_type` | 采购类型（字典） |
 | `weight_g` / `length_mm` / `width_mm` / `height_mm` | **独立数值列**（修 v1 `dim_mm VARCHAR`），`volume_mm3` 为生成列，供体积重计费 |
 | `standard_cost` / `cost_currency` | 成本基准（快查用），明细见 `product_sku_cost`（D4） |
@@ -298,7 +347,7 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 
 | 字段 | 说明 |
 |---|---|
-| `sku_id` / `cost_type` | `cost_type`：1 采购 / 2 头程 / 3 关税 / 4 包材 / 5 组装 / 6 其他 |
+| `sku_id` / `cost_type` | `cost_type`：1 采购 / 2 头程 / 3 关税 / 4 包材 / 5 组装 / 6 其他 / **7 仓储**（默认 `include_in_landed=0`，归期间费用，§6.7） |
 | `amount` / `currency` | `DECIMAL(18,6)`，汇率换算需要 6 位 |
 | `effective_from` / `effective_to` | 区间，哨兵 `9999-12-31 23:59:59.000` |
 | `source_type` / `source_id` | 1 手工 / 2 采购单 / 3 分摊 |
@@ -341,7 +390,7 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 
 **区间不重叠不变量**：同一 `(tenant_id, sku_id, market, cert_type)` 的 `[valid_from, valid_to]` 区间不得重叠；由 `ComplianceService` 写入时校验（MySQL 无 partial unique index，只能应用层 + 并发用 `SELECT ... FOR UPDATE` 锁 `product_sku` 行）。`UNIQUE (sku_id, market, cert_type, valid_from)` 兜底防同起点重复。
 
-`product_sku.compliance_status` 是汇总值（存在任一 `market` 到期即为"不合规"），由事件驱动重算，不作为判据来源。
+`product_sku.compliance_status` 是汇总值，由事件驱动重算。**v2.2 汇总口径（修 S-3）**：只统计该 SKU **当前在售市场**——取 `shop_channel_sku` 未失效映射对应的 `shop_info.marketplace` 去重集合；对每个市场校验其全部 `cert_type` 是否均 `status=2 生效` 且 `valid_to >= today`；全部市场通过才置 `0 合规`，任一不通过置 `1 不合规`，无在售市场置 `2 未上架`。**不在售市场的过期资质不计入**（避免"历史市场过期拖累在售商品"）。
 
 ### 4.8 组合装 `product_sku_bundle`（业务 P0-6，固化规则）
 
@@ -354,25 +403,107 @@ L4 shop_channel_listing (平台父体) ── shop_channel_sku (MSKU ↔ product
 | 库存 | 成分推导（不建独立库存，不做两层盘点） |
 | 拣货 | 订单行按 BOM 展开为成分拣货任务；**不拆子订单**，只拆拣货明细 |
 | 定价 | 组合装整体定价（`shop_channel_sku_price` 挂在组合装 SKU 上）；成分价格仅作成本核算，不作为售价 |
-| 报关 | 可配置 `customs_mode`：1 按成分分别申报（拆包）/ 2 按组合装整体申报；默认 1 |
-| 成本 | `landed_cost = Σ(成分 landed_cost × qty) + 组装成本(cost_type=5)` |
+| 报关 | `customs_mode`（**已落列**：`product_sku.customs_mode`，组合装成分可覆盖于 `product_sku_bundle.customs_mode`）：1 按成分分别申报（拆包）/ 2 按组合装整体申报；默认 1。取数为 `bundle.customs_mode` → 回退 `bundleSku.customs_mode` |
+| 成本 | `landed_cost = Σ(成分 landed_cost × qty) + 组装成本(cost_type=5)`；**仓储费(cost_type=7)默认不计入**（§6.7） |
 | BOM 版本 | `bom_version` 单调递增；订单行快照记录 `bomVersion` + 成分明细 JSON，成分后续变更不影响历史订单 |
 
-表结构：`(bundle_sku_id, component_sku_id, qty, sort, bom_version, effective_from, effective_to)`。
+表结构：`(bundle_sku_id, component_sku_id, qty, sort, bom_version, customs_mode, effective_from, effective_to)`。
 
-约束：`UNIQUE (bundle_sku_id, component_sku_id, effective_to)`、`KEY (component_sku_id)`、`CHECK qty > 0`；应用层校验：禁止自引用（`bundle_sku_id != component_sku_id`）、禁止环（展开深度上限 3 层）、禁止成分含自身类型的组合装嵌套超过 2 层。
+**约束（v2.2 统一为单一口径，修 S-4）**：
 
-### 4.9 履约模式与 `sku_type`（业务 P0-5）
+1. `UNIQUE (bundle_sku_id, component_sku_id, effective_to)`、`KEY (component_sku_id)`、`qty > 0`；
+2. **禁止自引用**：`bundle_sku_id != component_sku_id`；
+3. **禁止环**：BOM 图必须为有向无环图（保存时做拓扑检测）；
+4. **展开深度 ≤ 3（含自身为第 1 层）**，即组合装 → 组合装最多再嵌 1 层；超过则拒绝保存；
+5. 库存推导、拣货展开、成本汇总均以**叶子成分**计算，中间层组合装不参与库存。
+
+> 说明：v2.1 §4.8 同时写了"深度上限 3 层"与"嵌套不超过 2 层"，两者口径冲突；v2.2 起以第 4 条为准，其余表述作废。
+
+### 4.9 履约模式承载方案（业务 P0-5，v2.2 定死，修 M-4）
+
+#### 4.9.1 问题
+
+v2.1 把 `fulfillment_mode` 作为 L3 单值，但真实业务是"同一款商品在美国店走 FBA、在日本店走 FBM"；同时 I-12 禁止为换履约模式新建 L3。单值 + 禁止新建 = 死结。
+
+#### 4.9.2 定死方案（不再二选一）
+
+> **`product_sku.fulfillment_mode` 只是默认值；实际履约模式由 `shop_channel_sku.fulfillment_mode` 承载。**
+> 理由：履约模式本质是「**渠道 × 商品**」的属性（取决于店铺所在市场、平台仓覆盖、清关方式），而不是商品固有属性；L4 天然是"渠道 × SKU"的粒度，且已有 `(shop_id, seller_sku)` 有效区间，可直接表达"3 月前走 FBM、3 月起切 FBA"。
+
+| 层 | 字段 | 语义 | 生效规则 |
+|---|---|---|---|
+| L3 `product_sku` | `fulfillment_mode` | **缺省值**，仅用于"尚未刊登"或"L4 未配置"时兜底 | 优先级最低 |
+| L4 `shop_channel_sku` | `fulfillment_mode` | **实际履约模式**，按店铺/市场/区间 | 优先级最高（I-15） |
+| 扩展（三期可选） | `product_sku_fulfillment` | 同市场双轨（FBA + FBM 并存、多仓优先级） | 仅在需要"同市场多模式分流"时启用 |
+
+取值链：`shop_channel_sku.fulfillment_mode` → `product_sku.fulfillment_mode` → 报错进异常池（不猜）。
+
+`product_sku_fulfillment`（**本期不建**，三期按需）：`(sku_id, market, fulfillment_mode, warehouse_ref, priority, enabled, effective_from/to)`，`UNIQUE (sku_id, market, fulfillment_mode, priority, effective_to)`。
+
+#### 4.9.3 各模式影响
 
 | `fulfillment_mode` | 含义 | 影响 |
 |---|---|---|
 | 1 FBA | 平台仓发货 | 库存归平台，`fnsku` 仅作贴标；拆单按平台仓 |
 | 2 FBM | 自发货 | 库存归我方仓，走多仓分配 |
 | 3 3PL | 第三方海外仓 | 同 FBM，仓库外置 |
-| 4 POD | 按单生产 | 无现货库存，`sku_type=2`，履约时长按生产周期 |
+| 4 POD | 按单生产 | 无现货库存，`sku_type=2`，履约时长按生产周期；定制参数见 §4.10 |
 | 5 预售 | 延迟发货 | `presale_days` 必填，允许超承诺发货期，拆单不因"未到货"报异常 |
 
-一个 SKU 原则上单值；若需"FBA + FBM 双轨"，二期扩展 `product_sku_fulfillment`（`sku_id, mode, warehouse_ref, priority, enabled`），本期不建，`product_sku.fulfillment_mode` 作为默认值。
+#### 4.9.4 与 I-12 的关系
+
+切模式只改 `shop_channel_sku.fulfillment_mode`（区间切换：旧行 `effective_to` + 新行，同一事务），`product_sku.id` 与 `sku_code` 均不变 —— 与 I-12 完全兼容，无需新建 L3。
+
+### 4.10 POD 定制参数（业务 P0-8 / M-1，v2.2 新增）
+
+#### 4.10.1 定位（定死）
+
+> **定制参数属订单行，不进变体维度、不落 L3、不进 `product_variant_attr`。**
+
+理由：
+
+- 定制内容是**买家在成交时给出的输入**（图案、文字、位置、工艺），不是可穷举的规格；穷举进变体会导致变体数量等于订单数（`attrs_hash` 唯一约束直接爆炸）。
+- 同一 SKU 可承接任意多次不同定制 → 若进变体，`sku_code` 随订单线性增长，违反 I-12。
+- 定制参数必须随订单冻结，事后改模板不能影响历史订单 → 只能进快照。
+- 需要可预先穷举、影响库存与定价的规格（颜色/尺码/材质）仍属 L2 变体维度（§3.4）。
+
+#### 4.10.2 参数结构
+
+订单行 `snapshot_json.customParams`（单行多定制时可存数组 `customParams[]`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `designFileId` | Long | 设计文件 id（`infra_file.id`），POD 必填 |
+| `text` | String(200) | 定制文字（如有） |
+| `position` | String(64) | 定制位置/坐标，如 `front_center` 或 `x=120,y=80,w=300,h=200` |
+| `printMethod` | String(32) | 印刷工艺，字典 `product_print_method`：DTG / DTF / 刺绣 / UV / 热转印 |
+| `previewUrl` | String(512) | 效果图地址（成交时冻结，不可回源重生成） |
+
+扩展字段（可选，按业务开启）：`textFont`、`textColor`、`sizeSpec`（定制尺寸）、`extraFee`（定制加价，便于对账时拆分费用）。
+
+#### 4.10.3 链路与落库
+
+```
+买家下单（含定制文件） → 抓单/接口接收
+  → ① 设计文件落 infra_file，得 designFileId
+  → ② 生成 previewUrl 并冻结（不依赖后续模板变更）
+  → ③ order_order_item.custom_snapshot 摘要列（is_custom / design_file_id / print_method）+ snapshot_json.customParams
+  → ④ 生产任务（三期）按 designFileId 取图，按 printMethod 排产
+```
+
+落库位置（v2.2）：
+
+| 位置 | 内容 | 用途 |
+|---|---|---|
+| `order_order_item.is_custom` | 0/1 | 报表与排产筛选（独立列，可索引） |
+| `order_order_item.custom_design_file_id` | Long | 生产取图直连，避免解析 JSON |
+| `order_order_item.snapshot_json.customParams` | 全量结构 | 历史回溯、客诉举证、重印 |
+
+#### 4.10.4 校验规则
+
+- `sku_type=2`（按单生产）或 `fulfillment_mode=4`（POD）时，订单行必须含 `customParams.designFileId` 且 `printMethod` 非空，否则进 `order_parse_exception`（`fail_type=5 定制参数缺失`）。
+- `sku_type!=2` 且 `fulfillment_mode!=4` 却收到 `customParams` → 记录告警但不阻断（渠道误标）。
+- `previewUrl` 落库后**不重新生成**；文件生命周期由 infra 文件服务管理，订单归档前不可删除。
 
 ---
 
@@ -404,6 +535,7 @@ v1 缺陷：表内只有 `listing_id`，却定义 `UK (shop_id, seller_sku, effe
 | `product_id` | L3 productId，唯一允许的跨域引用 |
 | `seller_sku` | MSKU，抓单主标识 |
 | `child_asin` / `fnsku` | 平台子 ASIN / FBA 贴标码 |
+| `fulfillment_mode` | **实际履约模式**（v2.2 新增，I-15）：1 FBA / 2 FBM / 3 3PL / 4 POD / 5 预售；按店铺/市场表达，切换走区间 |
 | `status` | 刊登状态，不回灌 L3 |
 | `effective_from` / `effective_to` | 区间，哨兵 `9999-12-31 23:59:59.000` |
 
@@ -486,14 +618,15 @@ order_order（父订单：一个平台订单一条）
 
 | 表 | 关键字段 |
 |---|---|
-| `order_order` | `shop_id`、`platform_order_no`（`UNIQUE (shop_id, platform_order_no)`）、`order_lang`、`currency`、`fx_rate`、`settle_currency`、`pay_amount`、`settle_amount`、`tax_amount`、`buyer_country`、`pay_time`、`ship_deadline`、`presale`、`status` |
-| `order_order_item` | `order_id`、`sub_order_id`、`product_id`、`seller_sku`（回溯用，非主数据）、`channel_sku_id`、`qty`、`unit_price`、`currency`、`fx_rate`、`settle_currency`、`unit_landed_cost`、`tax_amount`、`tax_rate`、`order_lang`、`fulfillment_mode`、`sku_type`、`bom_version`、`product_version`、`snapshot_json`、`status` |
-| `order_sub_order` | `order_id`、`sub_no`、`split_reason`、`warehouse_ref`（外置）、`fulfillment_mode`、`expect_ship_time`、`status` |
+| `order_order` | `shop_id`、`platform_order_no`（`UNIQUE (shop_id, platform_order_no)`）、`order_lang`、`currency`、`fx_rate`、`settle_currency`、`goods_amount`、`discount_amount`、`shipping_amount`、`tax_amount`、`pay_amount`、`settle_amount`、**费用汇总**（`commission_amount` / `fulfillment_fee_amount` / `payment_fee_amount` / `other_fee_amount`）、`buyer_country`、`pay_time`、`ship_deadline`、`presale`、`status` |
+| `order_order_item` | `order_id`、`sub_order_id`、`product_id`、`seller_sku`、`channel_sku_id`、`qty`、`unit_price`、**`goods_amount`**、**`discount_amount`**、**`shipping_amount`**、**`allocated_fee`**、`currency`、`fx_rate`、`settle_currency`、`unit_landed_cost`、`tax_amount`、`tax_rate`、`order_lang`、`fulfillment_mode`、`sku_type`、`bom_version`、`product_version`、**`is_custom` / `custom_design_file_id`**、`snapshot_json`、`status` |
+| `order_sub_order` | `order_id`、`sub_no`、`split_reason`、`warehouse_ref`（外置）、`fulfillment_mode`、`expect_ship_time`、**金额汇总**（`goods_amount` / `discount_amount` / `shipping_amount` / `allocated_fee` / `payable_amount` / `refunded_amount`）、`status` |
+| `order_order_fee` | **v2.2 新增**：`order_id`、`fee_type`（1 平台佣金 / 2 履约配送费 / 3 支付手续费 / 4 仓储费 / 5 广告分摊 / 6 其他）、`amount`、`currency`、`fx_rate`、`settle_amount`、`charge_time`、`source`、`settle_month` |
 | `order_package` | `sub_order_id`、`order_id`、`package_no`、`tracking_no`、`carrier`、`weight_g`、`length_mm/width_mm/height_mm`、`customs_split`、`status` |
 | `order_shipment` | `package_id`、`order_id`、`sub_order_id`、`shipment_no`、`ship_time`、`delivered_time`、`status` |
 | `order_shipment_item` | `shipment_id`、`order_item_id`、`qty` |
-| `order_after_sale` | `order_id`、`order_item_id`、`type`（1 补发 / 2 换货 / 3 退货退款）、`new_order_item_id`、`qty`、`reason`、`status` |
-| `order_parse_exception` | `shop_id`、`platform_order_no`、`raw_payload`、`fail_type`（1 解析失败 / 2 SKU 不存在 / 3 价格缺失 / 4 其他）、`fail_msg`、`retry_count`、`status` |
+| `order_after_sale` | `order_id`、`order_item_id`、`type`（1 补发 / 2 换货 / 3 退货退款）、`new_order_item_id`、`qty`、`refund_amount`、`reason`、`status` |
+| `order_parse_exception` | `shop_id`、`platform_order_no`、`raw_payload`、`fail_type`（1 解析失败 / 2 SKU 不存在 / 3 价格缺失 / 4 其他 / **5 定制参数缺失**）、`fail_msg`、`retry_count`、`status` |
 
 ### 6.4 订单快照字段清单（业务 P0-8）
 
@@ -501,7 +634,7 @@ order_order（父订单：一个平台订单一条）
 
 | 独立列（可查询） | JSON 内字段（展示/回溯） |
 |---|---|
-| `currency`、`fx_rate`、`settle_currency`、`unit_price`、`unit_landed_cost`、`tax_amount`、`tax_rate`、`order_lang`、`fulfillment_mode`、`sku_type`、`bom_version`、`product_version` | `i18nName`、`dims{length,width,height,weightG}`、`customs{originCountry,hsCode,declareName,declarePrice,declareCurrency,legalUnit,isBattery,isDangerous}`、`compliance[{market,certType,status,validTo}]`、`bundleComponents[{skuId,qty,cost}]`、`parentListing{parentSku,parentAsin,variationTheme}`、`images[]` |
+| `currency`、`fx_rate`、`settle_currency`、`unit_price`、`goods_amount`、`discount_amount`、`shipping_amount`、`allocated_fee`、`unit_landed_cost`、`tax_amount`、`tax_rate`、`order_lang`、`fulfillment_mode`、`sku_type`、`bom_version`、`product_version`、`is_custom`、`custom_design_file_id` | `i18nName`、`dims{length,width,height,weightG}`、`customs{originCountry,hsCode,declareName,declarePrice,declareCurrency,legalUnit,isBattery,isDangerous}`、`compliance[{market,certType,status,validTo}]`、`bundleComponents[{skuId,qty,cost}]`、**`customParams{designFileId,text,position,printMethod,previewUrl}`**（多定制时为数组）、`parentListing{parentSku,parentAsin,variationTheme}`、`images[]` |
 
 规则：
 
@@ -509,6 +642,29 @@ order_order（父订单：一个平台订单一条）
 - `product_version` 记录成交时 `product_sku.version`，用于事后核对"这个价格/重量是基于哪一版主数据"。
 - 组合装行的 `bundleComponents` 必须落库，成分后续变更不影响历史订单的拣货与成本追溯。
 - 父体信息只作为 `parentListing` 展示字段，不参与任何计算（I-1）。
+- **`customParams` 必须落库且不可重算**（I-13）：`designFileId` 与 `previewUrl` 在成交时刻冻结，行内同时冗余 `is_custom` / `custom_design_file_id` 两列，便于排产筛选而不必解析 JSON。
+
+`snapshot_json` 建议 Schema（示例）：
+
+```json
+{
+  "i18nName": "Custom Tee - Black",
+  "dims": { "length": 300, "width": 220, "height": 20, "weightG": 350 },
+  "customParams": {
+    "designFileId": 900123,
+    "text": "Happy Birthday",
+    "position": "front_center",
+    "printMethod": "DTG",
+    "previewUrl": "https://cdn.example.com/pod/preview/900123.png"
+  },
+  "customs": { "originCountry": "CN", "hsCode": "6109100021", "declareName": "COTTON T-SHIRT",
+               "declarePrice": 5.2, "declareCurrency": "USD", "legalUnit": "PCS", "isBattery": 0, "isDangerous": 0 },
+  "compliance": [ { "market": "EU", "certType": "CE", "status": 2, "validTo": "2028-06-30" } ],
+  "bundleComponents": [],
+  "parentListing": { "parentSku": "TSHIRT-PARENT", "parentAsin": "B0XXXXXX", "variationTheme": "ColorSize" },
+  "images": [ "https://cdn.example.com/sku/10086-1.jpg" ]
+}
+```
 
 ### 6.5 四套状态机与字典
 
@@ -522,6 +678,102 @@ order_order（父订单：一个平台订单一条）
 聚合规则：父订单状态**不手工维护**，由子订单状态机聚合事件重算（避免双写不一致）。
 
 平台刊登状态与内部生命周期状态分离：`shop_channel_sku.status`（刊登）↛ `product_sku.lifecycle_status`（内部上架/停售），两者互不自动同步，只通过事件与规则表驱动（§9.5）。
+
+### 6.6 拆单金额分摊规则（业务 P0-7 / M-2，v2.2 新增）
+
+#### 6.6.1 为什么必须分摊
+
+拆单后子订单必须能独立对账、独立退款、独立算利润。若金额只挂在父订单，部分发货/部分退款时无法判断"这一单该退多少、该确认多少收入"，对账只能靠人工。因此**金额必须随拆单分摊到子订单与订单行**。
+
+#### 6.6.2 三类金额的三套分摊口径
+
+| 金额 | 分摊对象 | 算法 | 理由 |
+|---|---|---|---|
+| 行级折扣 `discount_amount`（订单级优惠券/满减/活动） | 订单行 | **按行成交金额占比**：`行折扣 = 订单折扣总额 × (行 goods_amount / Σ行 goods_amount)` | 与平台账单口径一致（Amazon 按行分摊促销） |
+| 运费 `shipping_amount` | 订单行 | 优先取平台**行级运费**（报文自带）；缺失时按**行金额占比**分摊；纯运费单（无行）挂父订单 | 平台报文常带行级运费，优先用真实值 |
+| 其他费用 `allocated_fee`（支付手续费、包装费） | 订单行 | 按**行应付金额占比**（`goods_amount - discount + shipping`） | 与收入配比 |
+
+**尾差处理（定死）**：分摊后逐行四舍五入到 `DECIMAL(18,6)`，差额（`总额 - Σ分摊`）**全部归入金额最大的那一行**；若并列最大，归 `order_item_id` 最小的行。**禁止**把尾差留在父订单，否则 I-14 金额守恒断言失败。
+
+#### 6.6.3 分摊到子订单
+
+子订单金额 = 该子订单包含的订单行金额之和（**先分摊到行，再按行汇总到子订单**，不做二次分摊，避免双重取整）：
+
+```
+sub.goods_amount     = Σ item.goods_amount
+sub.discount_amount  = Σ item.discount_amount
+sub.shipping_amount  = Σ item.shipping_amount
+sub.allocated_fee    = Σ item.allocated_fee
+sub.payable_amount   = sub.goods_amount - sub.discount_amount + sub.shipping_amount + sub.allocated_fee
+```
+
+#### 6.6.4 部分发货 / 部分退款
+
+| 场景 | 规则 |
+|---|---|
+| 部分发货 | 子订单金额不变；包裹/发货单只记录数量，金额仍按订单行确认（收入按发货数量逐步确认，属财务口径，不在本表强算） |
+| 部分退款 | `order_after_sale.refund_amount` 记录本次退款；冲减顺序**定死为：优惠 → 运费 → 商品**（先把优惠退掉，避免"退了商品还留着优惠"导致负毛利）；父订单 `refunded_amount` 累加，`payable_amount - refunded_amount >= 0` 恒成立 |
+| 全额退款 | 父订单 `status=90`，所有子订单取消，金额全部冲减；费用表（§6.7）按平台账单冲回 |
+
+**守恒断言（I-14）**：
+
+1. `Σ item.goods_amount - Σ item.discount_amount + Σ item.shipping_amount + Σ item.allocated_fee == order.payable_amount`（容差 0、尾差已归最大行）；
+2. `Σ sub.payable_amount == order.payable_amount`；
+3. 任意时点 `order.refunded_amount <= order.payable_amount`。
+
+### 6.7 费用与利润口径（M-5，v2.2 新增）
+
+#### 6.7.1 费用表 `order_order_fee`
+
+平台佣金、履约配送费、支付手续费、仓储费**不随行产生**（按订单或按月结算），因此独立成表，不塞进订单行：
+
+| 字段 | 说明 |
+|---|---|
+| `order_id` | 所属订单（按月费用可为空，见下） |
+| `fee_type` | 1 平台佣金 / 2 履约配送费（FBA/3PL）/ 3 支付手续费 / 4 仓储费 / 5 广告分摊 / 6 其他 |
+| `amount` / `currency` / `fx_rate` / `settle_amount` | 原币金额、汇率、结算币种金额 |
+| `charge_time` | 费用发生时间（平台账单时间） |
+| `source` | 来源：`PLATFORM_BILL` / `MANUAL` / `ALLOCATED` |
+| `settle_month` | 结算月份（`2026-12`），仓储费等期间费用按月挂靠 |
+
+约束：`KEY (tenant_id, order_id, fee_type)`、`KEY (tenant_id, settle_month, fee_type)`。同一订单同一费用类型允许**多条**（如分次收取），故不加唯一键，靠 `source + charge_time` 去重。
+
+#### 6.7.2 仓储费的归属（定死）
+
+> **仓储费归期间费用，默认不计入 `landed_cost`。**
+
+- `product_sku_cost.cost_type` 增 **7 仓储**，但该类型默认 `include_in_landed = 0`（新增列），不参与 `landed_cost` 汇总；
+- 理由：仓储费按 SKU × 时间 × 库存量产生，与"卖出多少件"非线性相关，摊入单件成本会随库存波动导致毛利剧烈抖动；应按月汇总进期间费用；
+- 若业务要求"库存周转成本进单件成本"，可把该类型 `include_in_landed=1` 并按月分摊写入 `product_sku_cost`（区间为当月），此时同时记 `order_order_fee(fee_type=4)` 会造成重复，**必须二选一**，由租户级配置 `cost.warehouse.includeInLanded` 决定，默认 `false`。
+
+#### 6.7.3 利润公式（定死）
+
+```
+单行毛利 = 行实收（goods - discount + shipping） × fx
+          - 行落地成本（unit_landed_cost × qty，已换算结算币种）
+          - 行分摊税费（tax_amount 若不退税）
+          - 行分摊费用（allocated_fee）
+
+订单净利 = Σ 行毛利 - Σ order_order_fee(settle_amount)（fee_type 1/2/3/5/6）
+          - 期间费用分摊（fee_type=4 仓储费，按月）
+```
+
+口径说明：
+
+- **平台佣金、FBA 配送费、支付手续费、仓储费全部落 `order_order_fee`**，不落订单行，避免拆单后重复计算；
+- 父订单 `commission_amount` / `fulfillment_fee_amount` / `payment_fee_amount` / `other_fee_amount` 为**汇总冗余列**（由费用表聚合写入，只读，不可手工修改）；
+- 汇率统一取订单成交时 `fx_rate`（`order_order.fx_rate`），费用表按自身 `fx_rate` 单独换算并落 `settle_amount`，避免汇率二次波动；
+- 退款在 `order_after_sale.refund_amount` 冲减收入，费用是否冲回以平台账单为准（`source=PLATFORM_BILL` 的负数行）。
+
+### 6.8 已知缺口（v2.2 显式标注）
+
+| 缺口 | 影响 | 处置 |
+|---|---|---|
+| **退货回流**：退货入库、质检分级、二次上架、库存回补、退款冲减成本的完整闭环未设计 | 售后成本核算与库存准确性 | 排入**四期**；本版仅定义 `order_after_sale`（补发/换货/退货退款登记）与 `refund_amount`，退货仓内作业不建表。风险见 R-11 |
+| 仓库与库存（WMS） | `warehouse_ref` 仅为外置引用；多仓分配、可用量、占用/释放未落到本方案 | 依赖后续 wms 模块；本方案只定义契约边界（`InventoryApi` 未实现） |
+| 店铺平台授权凭证 | 抓单/刊登 API 凭证未建模 | 二期随抓单对接补 `shop_platform_auth` |
+| 广告/促销费用精细归因 | 仅按订单或按月分摊 | 三期 `order_order_fee(fee_type=5)` 先做粗粒度 |
+
 ---
 
 ## 7. 多租户、数据权限与删除语义
@@ -573,18 +825,28 @@ public class ProductDataPermissionConfiguration {
 
 ### 7.3 逻辑删除与 `effective_to` 的语义边界（技术 P1-2，I-6）
 
-表分两族，**语义不得混用**：
+表分三族，**语义不得混用**（v2.2 新增第三族，修 S-1）：
 
 | 族 | 成员 | 删除语义 | `deleted` | delete 接口 |
 |---|---|---|---|---|
-| **主数据族** | `product_template` / `product_variant` / `product_sku` / `product_category` / `product_brand` / `product_sku_i18n` / `product_sku_image` / `product_sku_customs` / `shop_info` | 逻辑删除（`@TableLogic`） | 0/1 | 提供 |
-| **区间/流水族** | `shop_channel_listing` / `shop_channel_sku` / `shop_channel_sku_price` / `product_sku_cost` / `product_sku_source` / `product_sku_bundle` / `product_sku_compliance`（有效期） / `order_*` | **只增不改不删**，失效靠 `effective_to` / `status` | 恒 0 | **不提供** |
+| **主数据族** | `product_template` / `product_variant` / `product_sku` / `product_category` / `product_brand` / `product_sku_image` / `shop_info` | 逻辑删除（`@TableLogic`） | 0/1 | 提供 |
+| **区间/流水族** | `shop_channel_listing` / `shop_channel_sku` / `shop_channel_sku_price` / `product_sku_cost` / `product_sku_source` / `product_sku_bundle` / `product_sku_compliance` / `order_*` | **只增不改不删**，失效靠 `effective_to` / `status` | 恒 0 | **不提供** |
+| **覆盖族**（v2.2 新增） | `product_sku_i18n` / `product_attr_value_i18n` / `product_sku_customs` / `product_variant_attr` / `product_size_mapping` / `product_template_attr_def` / `product_market_country` | **覆盖更新（upsert），不删不重建**：`(owner, key)` 唯一，改值即 UPDATE；需要"停用"时用 `status` | 恒 0 | **不提供** |
 
 关键取舍（与 yudao 惯例的差异，需在评审时明确）：
 
 - 主数据族 UK **不含 `deleted`**（yudao 的 `uk(code, deleted)` 只能容忍一条已删记录，第二次删除即唯一键冲突）。不带 `deleted` 的代价是"逻辑删除后编码永久占用"——这恰好是 `sku_code` 永不复用（I-12）的物理保障，属预期行为。
 - 区间族不继承 `@TableLogic` 语义的 delete 用法：DO 仍继承 `BaseDO`（获得审计列），但 Service 不暴露 `removeById`，且 DDL 的 UK 不含 `deleted`。
-- 若某张表既要"删除"又要"复用编码"（例如 `product_attr_value`），则改用 `status` 停用而非删除。
+- **覆盖族是 v2.2 对"逻辑删除与 UK 冲突"的正式回应**：`product_sku_i18n`（UK `sku_id+lang`）、`product_sku_customs`（UK `sku_id+dest_country`）、`product_variant_attr`（UK `variant_id+attr_key`）、`product_attr_value_i18n`（UK `attr_value_id+lang`）、`product_size_mapping`（UK `size_group+system+label`）这五张表的唯一键就是业务主键，一旦逻辑删除就无法再插入同一组合。因此：
+
+  | 旧做法（v2.1） | 新做法（v2.2） |
+  |---|---|
+  | `@TableLogic` + delete 接口 | **不提供 delete**；改语言即 UPDATE 该行；删语言无业务意义，直接不展示 |
+  | 关务改 `dest_country` 口径 | UPDATE 该行（`(sku_id, dest_country)` 覆盖） |
+  | 变体换属性值 | 由 `VariantService.saveAttrs()` **整体覆盖**（差集 UPDATE/INSERT）后重算 `attrs_hash` |
+  | 属性值字典下线 | `product_attr_value.status=1 停用`（**新增列**），不删行 |
+
+- 反射单测断言：覆盖族对应 DO **不得出现 `removeById` 调用**，且对应 Controller 无 `delete` 映射。
 
 ### 7.4 主键与编码规则
 
@@ -656,6 +918,23 @@ CREATE TABLE product_brand (
   UNIQUE KEY uk_tenant_code (tenant_id, code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='品牌';
 
+-- ============ 2.1 市场 ↔ 国家映射【平台级】 ============
+CREATE TABLE product_market_country (
+  id           BIGINT      NOT NULL AUTO_INCREMENT,
+  market_code  VARCHAR(16) NOT NULL COMMENT 'EU/US/JP/UK/AU',
+  country_code CHAR(2)     NOT NULL COMMENT 'ISO-3166-1 alpha-2',
+  is_default   TINYINT     NOT NULL DEFAULT 0,
+  sort         INT         NOT NULL DEFAULT 0,
+  creator      VARCHAR(64) NOT NULL DEFAULT '',
+  create_time  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updater      VARCHAR(64) NOT NULL DEFAULT '',
+  update_time  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted      BIT(1)      NOT NULL DEFAULT b'0',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_market_country (market_code, country_code),
+  KEY idx_country (country_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[平台级] 市场与国家映射（@TenantIgnore）';
+
 -- ============ 3. L1 款式模板 ============
 CREATE TABLE product_template (
   id               BIGINT       NOT NULL AUTO_INCREMENT,
@@ -713,6 +992,7 @@ CREATE TABLE product_attr_value (
   value_code      VARCHAR(64)  NOT NULL,
   canonical_value VARCHAR(128) NOT NULL COMMENT '内部规范值',
   sort            INT          NOT NULL DEFAULT 0,
+  status          TINYINT      NOT NULL DEFAULT 0 COMMENT '0 启用 1 停用（下线用停用，不删除）',
   creator         VARCHAR(64)  NOT NULL DEFAULT '',
   create_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updater         VARCHAR(64)  NOT NULL DEFAULT '',
@@ -819,6 +1099,7 @@ CREATE TABLE product_sku (
   sku_type         TINYINT       NOT NULL DEFAULT 1 COMMENT '1 备货 2 按单生产 3 组合装',
   fulfillment_mode TINYINT       NOT NULL DEFAULT 2 COMMENT '1 FBA 2 FBM 3 3PL 4 POD 5 预售',
   stock_mode       TINYINT       NOT NULL DEFAULT 1 COMMENT '1 实物库存 2 成分推导（组合装固定 2）',
+  customs_mode     TINYINT       NOT NULL DEFAULT 1 COMMENT '1 按成分申报 2 整体申报；非组合装固定 2',
   purchase_type    TINYINT       NOT NULL DEFAULT 1 COMMENT '字典 product_purchase_type',
   weight_g         INT           DEFAULT NULL,
   length_mm        DECIMAL(10,2) DEFAULT NULL,
@@ -887,7 +1168,8 @@ CREATE TABLE product_sku_cost (
   id             BIGINT        NOT NULL AUTO_INCREMENT,
   tenant_id      BIGINT        NOT NULL DEFAULT 0,
   sku_id         BIGINT        NOT NULL,
-  cost_type      TINYINT       NOT NULL COMMENT '1 采购 2 头程 3 关税 4 包材 5 组装 6 其他',
+  cost_type      TINYINT       NOT NULL COMMENT '1 采购 2 头程 3 关税 4 包材 5 组装 6 其他 7 仓储',
+  include_in_landed TINYINT    NOT NULL DEFAULT 1 COMMENT '1 计入落地成本；7 仓储默认 0（期间费用）',
   amount         DECIMAL(18,6) NOT NULL,
   currency       CHAR(3)       NOT NULL DEFAULT 'CNY',
   source_type    TINYINT       NOT NULL DEFAULT 1 COMMENT '1 手工 2 采购单 3 分摊',
@@ -990,6 +1272,7 @@ CREATE TABLE product_sku_bundle (
   qty             INT         NOT NULL,
   sort            INT         NOT NULL DEFAULT 0,
   bom_version     INT         NOT NULL DEFAULT 1,
+  customs_mode    TINYINT     NOT NULL DEFAULT 1 COMMENT '1 按成分分别申报 2 整体申报',
   effective_from  DATETIME(3) NOT NULL,
   effective_to    DATETIME(3) NOT NULL DEFAULT '9999-12-31 23:59:59.000',
   creator         VARCHAR(64) NOT NULL DEFAULT '',
@@ -1092,6 +1375,7 @@ CREATE TABLE shop_channel_sku (
   seller_sku     VARCHAR(64) NOT NULL COMMENT 'MSKU',
   child_asin     VARCHAR(32) DEFAULT NULL,
   fnsku          VARCHAR(32) DEFAULT NULL,
+  fulfillment_mode TINYINT   NOT NULL DEFAULT 2 COMMENT '实际履约模式：1 FBA 2 FBM 3 3PL 4 POD 5 预售',
   status         TINYINT     NOT NULL DEFAULT 0 COMMENT '刊登状态，不回灌 L3',
   effective_from DATETIME(3) NOT NULL,
   effective_to   DATETIME(3) NOT NULL DEFAULT '9999-12-31 23:59:59.000',
@@ -1165,9 +1449,17 @@ CREATE TABLE order_order (
   currency          CHAR(3)       NOT NULL,
   fx_rate           DECIMAL(18,8) NOT NULL DEFAULT 1,
   settle_currency   CHAR(3)       NOT NULL DEFAULT 'CNY',
+  goods_amount      DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '商品总额',
+  discount_amount   DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '订单级优惠总额',
+  shipping_amount   DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '运费总额',
   pay_amount        DECIMAL(18,6) NOT NULL DEFAULT 0,
   settle_amount     DECIMAL(18,6) NOT NULL DEFAULT 0,
   tax_amount        DECIMAL(18,6) NOT NULL DEFAULT 0,
+  refunded_amount   DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '累计退款',
+  commission_amount DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '平台佣金汇总（费用表聚合）',
+  fulfillment_fee_amount DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '履约配送费汇总',
+  payment_fee_amount     DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '支付手续费汇总',
+  other_fee_amount       DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '其他费用汇总',
   buyer_country     CHAR(2)       DEFAULT NULL,
   pay_time          DATETIME(3)   DEFAULT NULL,
   ship_deadline     DATETIME(3)   DEFAULT NULL,
@@ -1194,6 +1486,10 @@ CREATE TABLE order_order_item (
   channel_sku_id    BIGINT        DEFAULT NULL,
   qty               INT           NOT NULL,
   unit_price        DECIMAL(18,6) NOT NULL,
+  goods_amount      DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT 'unit_price × qty',
+  discount_amount   DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '分摊到行的优惠',
+  shipping_amount   DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '分摊到行的运费',
+  allocated_fee     DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '分摊到行的其他费用',
   currency          CHAR(3)       NOT NULL,
   fx_rate           DECIMAL(18,8) NOT NULL DEFAULT 1,
   settle_currency   CHAR(3)       NOT NULL DEFAULT 'CNY',
@@ -1205,7 +1501,9 @@ CREATE TABLE order_order_item (
   sku_type          TINYINT       NOT NULL,
   bom_version       INT           DEFAULT NULL COMMENT '组合装 BOM 版本',
   product_version   INT           NOT NULL DEFAULT 0 COMMENT '成交时 product_sku.version',
-  snapshot_json     JSON          NOT NULL COMMENT '其余快照明细（§6.4）',
+  is_custom         TINYINT       NOT NULL DEFAULT 0 COMMENT '是否 POD 定制行',
+  custom_design_file_id BIGINT   DEFAULT NULL COMMENT '定制设计文件 infra_file.id（排产直连）',
+  snapshot_json     JSON          NOT NULL COMMENT '其余快照明细（§6.4，含 customParams）',
   status            TINYINT       NOT NULL DEFAULT 0,
   creator           VARCHAR(64)   NOT NULL DEFAULT '',
   create_time       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1227,6 +1525,12 @@ CREATE TABLE order_sub_order (
   split_reason     VARCHAR(128) NOT NULL DEFAULT '' COMMENT '多值逗号分隔',
   warehouse_ref    BIGINT       DEFAULT NULL COMMENT '外置仓库引用（WMS 未建）',
   fulfillment_mode TINYINT      NOT NULL,
+  goods_amount     DECIMAL(18,6) NOT NULL DEFAULT 0,
+  discount_amount  DECIMAL(18,6) NOT NULL DEFAULT 0,
+  shipping_amount  DECIMAL(18,6) NOT NULL DEFAULT 0,
+  allocated_fee    DECIMAL(18,6) NOT NULL DEFAULT 0,
+  payable_amount   DECIMAL(18,6) NOT NULL DEFAULT 0,
+  refunded_amount  DECIMAL(18,6) NOT NULL DEFAULT 0,
   expect_ship_time DATETIME(3)  DEFAULT NULL,
   status           TINYINT      NOT NULL DEFAULT 0 COMMENT '字典 order_sub_status',
   creator          VARCHAR(64)  NOT NULL DEFAULT '',
@@ -1310,6 +1614,7 @@ CREATE TABLE order_after_sale (
   type              TINYINT      NOT NULL COMMENT '1 补发 2 换货 3 退货退款',
   new_order_item_id BIGINT       DEFAULT NULL,
   qty               INT          NOT NULL DEFAULT 1,
+  refund_amount     DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '本次退款金额（原币）',
   reason            VARCHAR(255) DEFAULT NULL,
   status            TINYINT      NOT NULL DEFAULT 0,
   creator           VARCHAR(64)  NOT NULL DEFAULT '',
@@ -1322,6 +1627,29 @@ CREATE TABLE order_after_sale (
   KEY idx_item (order_item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='售后工单';
 
+-- ============ 26.1 订单费用 ============
+CREATE TABLE order_order_fee (
+  id            BIGINT        NOT NULL AUTO_INCREMENT,
+  tenant_id     BIGINT        NOT NULL DEFAULT 0,
+  order_id      BIGINT        NOT NULL,
+  fee_type      TINYINT       NOT NULL COMMENT '1 平台佣金 2 履约配送费 3 支付手续费 4 仓储费 5 广告分摊 6 其他',
+  amount        DECIMAL(18,6) NOT NULL,
+  currency      CHAR(3)       NOT NULL,
+  fx_rate       DECIMAL(18,8) NOT NULL DEFAULT 1,
+  settle_amount DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '结算币种金额',
+  charge_time   DATETIME(3)   DEFAULT NULL,
+  source        VARCHAR(32)   NOT NULL DEFAULT 'PLATFORM_BILL' COMMENT 'PLATFORM_BILL/MANUAL/ALLOCATED',
+  settle_month  VARCHAR(7)    DEFAULT NULL COMMENT 'yyyy-MM，仓储费等期间费用按月',
+  creator       VARCHAR(64)   NOT NULL DEFAULT '',
+  create_time   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updater       VARCHAR(64)   NOT NULL DEFAULT '',
+  update_time   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted       BIT(1)        NOT NULL DEFAULT b'0',
+  PRIMARY KEY (id),
+  KEY idx_order_fee (tenant_id, order_id, fee_type),
+  KEY idx_month_fee (tenant_id, settle_month, fee_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单费用（佣金/配送/手续费/仓储）';
+
 -- ============ 27. 抓单异常池 ============
 CREATE TABLE order_parse_exception (
   id                BIGINT       NOT NULL AUTO_INCREMENT,
@@ -1329,7 +1657,7 @@ CREATE TABLE order_parse_exception (
   shop_id           BIGINT       NOT NULL,
   platform_order_no VARCHAR(64)  NOT NULL,
   raw_payload       JSON         NOT NULL,
-  fail_type         TINYINT      NOT NULL COMMENT '1 解析失败 2 SKU 不存在 3 价格缺失 4 其他',
+  fail_type         TINYINT      NOT NULL COMMENT '1 解析失败 2 SKU 不存在 3 价格缺失 4 其他 5 定制参数缺失',
   fail_msg          VARCHAR(512) DEFAULT NULL,
   retry_count       INT          NOT NULL DEFAULT 0,
   status            TINYINT      NOT NULL DEFAULT 0 COMMENT '0 待处理 1 已处理 2 忽略',
@@ -1347,7 +1675,7 @@ CREATE TABLE order_parse_exception (
 
 | 脚本 | 内容 |
 |---|---|
-| `sql/mysql/cbe-dict.sql` | `system_dict_type` / `system_dict_data`：`product_template_lifecycle`、`product_variant_lifecycle`、`product_sku_lifecycle`、`product_sku_type`、`product_fulfillment_mode`、`product_purchase_type`、`product_cost_type`、`product_attr_type`、`product_compliance_status`、`product_cert_type`、`product_size_system`、`shop_listing_status`、`order_status`、`order_sub_status`、`order_package_status`、`order_shipment_status`、`order_split_reason`（共 17 类，取值见附录 B） |
+| `sql/mysql/cbe-dict.sql` | `system_dict_type` / `system_dict_data`：`product_template_lifecycle`、`product_variant_lifecycle`、`product_sku_lifecycle`、`product_sku_type`、`product_fulfillment_mode`、`product_purchase_type`、`product_cost_type`、`product_attr_type`、`product_compliance_status`、`product_cert_type`、`product_size_system`、`product_customs_mode`、`product_print_method`、`shop_listing_status`、`order_status`、`order_sub_status`、`order_package_status`、`order_shipment_status`、`order_split_reason`、`order_fee_type`（共 20 类，取值见附录 B） |
 | `sql/mysql/cbe-menu.sql` | `system_menu`：产品管理（款式/变体/SKU/成本/关务/合规/组合装/多语言/尺码/分类/品牌）、渠道管理（店铺/Listing/映射/价目/汇率）、订单履约（订单/子订单/包裹/发货/售后/异常池）；权限码见 §9.3 |
 
 ### 8.6 容量与索引评估
@@ -1516,6 +1844,8 @@ public interface ShopInfoApi {
 | 子订单/包裹/发货 | `/order/sub-order/*`、`/order/package/*`、`/order/shipment/*` | `order:fulfillment:*` | 三期 |
 | 售后 | `/order/after-sale/*` | `order:after-sale:*` | 三期 |
 | 异常池 | `/order/parse-exception/page|retry|ignore` | `order:parse-exception:*` | 三期 |
+| 订单费用 | `/order/fee/list|save|import-bill` | `order:fee:*` | 三期；`import-bill` 导入平台账单（含仓储费月度） |
+| 分摊重算 | `/order/order/reallocate` | `order:order:update` | 三期；折扣/运费变更后按 §6.6 重算，幂等 |
 
 统一约定（沿用仓库既有形态）：
 
@@ -1578,9 +1908,9 @@ Redis Stream（key 由 TenantRedisMessageInterceptor 追加 tenantId）
 
 | 期 | 范围 | 表数 | 交付物 | 依赖 |
 |---|---|---|---|---|
-| **一期** | product 域 L1/L2/L3 + 属性/多语言/尺码/成本/货源/关务/合规/组合装 + 4 个 RPC Api + outbox | 19 | 模块 api/server、`sql/mysql/cbe-product.sql`、`cbe-dict.sql`、`cbe-menu.sql`、单测 | 无（可独立验收） |
+| **一期** | product 域 L1/L2/L3 + 属性/多语言/尺码/成本/货源/关务/合规/组合装 + 市场映射 + 4 个 RPC Api + outbox | 20 | 模块 api/server、`sql/mysql/cbe-product.sql`、`cbe-dict.sql`、`cbe-menu.sql`、单测 | 无（可独立验收） |
 | **二期** | shop 域 店铺/Listing/映射/价目/汇率 + 4 个 RPC Api + 解析能力 | 5 | `cbe-module-shop-*`、`cbe-shop.sql`、网关路由、灰度元数据 | 一期 |
-| **三期** | order 履约：四层结构、8 类拆单、四套状态机、快照、异常池、售后 | 8 | `cbe-module-order-*`、`cbe-order.sql`、履约页面 | 一期 + 二期 |
+| **三期** | order 履约：四层结构、8 类拆单、金额分摊、费用与利润、四套状态机、快照（含定制）、异常池、售后 | 9 | `cbe-module-order-*`、`cbe-order.sql`、履约页面 | 一期 + 二期 |
 
 > **D5 默认：三期制。** 一期不依赖 L4 也能独立验收（主数据 + 快照契约），这是把风险前置拆分的核心理由。若业务要求"抓单必须同步上线"，则二期与一期合并，工期与联调复杂度上升（见 §11 D5 备选）。
 
@@ -1593,7 +1923,7 @@ Redis Stream（key 由 TenantRedisMessageInterceptor 追加 tenantId）
 | P1-3 | L1/L2：款式、维度定义、变体、属性、尺码、分类、品牌 | DO/Mapper/Service/Controller/VO/Convert |
 | P1-4 | L3：SKU 主表、多语言、图片 | 同上 |
 | P1-5 | 成本/货源（区间切换 + 乐观锁 + FOR UPDATE） | Service + 单测（并发切换） |
-| P1-6 | 关务/合规（默认 + 国家覆盖、区间不重叠校验） | Service + 单测 |
+| P1-6 | 关务/合规（默认 + 国家覆盖、区间不重叠校验、market↔country 映射） | Service + 单测 |
 | P1-7 | 组合装（BOM 版本、环检测、展开算法） | Service + 单测 |
 | P1-8 | 4 个 RPC Api + 实现 + 缓存 | api 模块 + `api/` 包 |
 | P1-9 | outbox + XXL-Job 投递 + 事件发布切面 | `framework/event` |
@@ -1612,9 +1942,18 @@ Redis Stream（key 由 TenantRedisMessageInterceptor 追加 tenantId）
 | 一期 | I-12：换货源后 `product_sku.id` 不变 | 集成测试：切换货源前后 id 相同、`product_sku_source` 两条区间 |
 | 一期 | I-5：并发改价不产生两条未失效 | 并发测试 20 线程切换价目，断言 UK 冲突被捕获且最终仅一条 `effective_to=9999` |
 | 一期 | I-11：事务回滚不投递事件 | 单测 mock 投递，断言回滚后 outbox 无记录、无消息 |
+| 一期 | I-10/I-13：组合装与定制参数边界 | 单测：`sku_type=3` 且 `stock_mode=1` 抛异常；`product_sku` 反射无 `custom*` 字段；BOM 深度 4 保存报错 |
+| 一期 | `customs_mode` 落列且默认值正确 | DDL 断言 `product_sku`/`product_sku_bundle` 均含该列；单测：非组合装写入 1 被纠正为 2 |
+| 一期 | S-1：覆盖族无 delete | Controller 映射扫描：`product_sku_i18n`/`customs`/`variant-attr` 无 `delete` 路径；`product_attr_value` 下线走 `status=1` |
+| 一期 | S-2：market↔country 映射可用 | 单测：`EU` 展开为 27 国；`product_sku_customs` 缺任一国家时该市场判不可售 |
 | 二期 | 解析带成交时间正确回溯 | 集成测试：改绑后用 30 天前 `occurredAt` 解析得旧 `productId` |
 | 二期 | 解析失败进异常池不猜 | 单测：未命中返回 NONE，调用方写入 `order_parse_exception` |
+| 二期 | I-15：同一 SKU 多店铺多模式 | 集成测试：美国店 FBA、日本店 FBM 各取 `shop_channel_sku.fulfillment_mode`，L3 不变 |
 | 三期 | 8 类拆因各有一条用例 | 拆单引擎参数化测试 |
+| 三期 | I-14：金额分摊守恒 | 单测：行金额三向求和 == 父订单；子订单求和 == 父订单；尾差落在最大行（并列归最小 id） |
+| 三期 | 部分退款金额不越界 | 单测：`refunded_amount <= payable_amount`；冲减顺序为 优惠→运费→商品 |
+| 三期 | 利润口径闭合 | 单测：佣金/配送费/手续费/仓储费均落 `order_order_fee`；`landed_cost` 不含 `cost_type=7`（默认配置） |
+| 三期 | 定制参数必须落库 | JSON Schema 断言 `customParams` 五字段齐全；POD 行缺 `designFileId` 进异常池 `fail_type=5` |
 | 三期 | 父订单状态由子订单聚合 | 单测：子订单全发完 → 父订单 60；部分发 → 50 |
 | 三期 | 快照字段完整（§6.4 清单） | JSON Schema 校验 `snapshot_json` + 独立列非空断言 |
 | 三期 | 部分发货数量守恒 | 单测：`Σ shipment_item.qty <= order_item.qty`，超额抛异常 |
@@ -1623,10 +1962,10 @@ Redis Stream（key 由 TenantRedisMessageInterceptor 追加 tenantId）
 
 ```
 sql/mysql/
-  cbe-product.sql      一期 19 张表
+  cbe-product.sql      一期 20 张表
   cbe-shop.sql         二期 5 张表
-  cbe-order.sql        三期 8 张表
-  cbe-dict.sql         17 类字典（附录 B）
+  cbe-order.sql        三期 9 张表
+  cbe-dict.sql         20 类字典（附录 B）
   cbe-menu.sql         菜单 + 权限码（§9.3）
 docs/adr/              ADR-07~12 归档（D6 默认入库）
 cbe-module-product-api / -server
@@ -1639,9 +1978,9 @@ cbe-ui/src/api/{product,shop,order}/、src/views/{product,shop,order}/
 
 ---
 
-## 11. 决策点详述（D1~D7，均 ✅ 已确认（用户，2026-12-29））
+## 11. 决策点详述（D1~D7 已确认；D8 为 v2.2 新增定稿）
 
-> 本节保留每个决策点的**默认结论、备选方案、理由、影响、风险**，作为决策记录（ADR 式留痕）。7 个决策点均已由用户于 2026-12-29 确认按默认结论执行；备选方案不再作为实施选项，仅供后续复盘与变更评审参考。
+> 本节保留每个决策点的**默认结论、备选方案、理由、影响、风险**，作为决策记录（ADR 式留痕）。D1~D7 已由用户于 2026-12-29 确认按默认结论执行，**v2.2 保持不变**；备选方案不再作为实施选项，仅供后续复盘与变更评审参考。D8 为 v2.2 因业务复核 M-4 新增，由架构师定死并知会用户。
 
 ### D1 产品库是否按租户隔离 —— ✅ 已确认（用户，2026-12-29）
 
@@ -1731,6 +2070,17 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | **影响** | 全量 DDL 与 Mapper 表名；越晚改成本越高（一期建表前必须定） |
 | **风险** | 若 ADR-06 已明确前缀约定，则以其为准（需先入库 ADR-06 原文核对） |
 
+### D8 履约模式的承载层（v2.2 新增，架构师定稿，供用户知会）
+
+| 项 | 内容 |
+|---|---|
+| **状态** | ✅ **已于 v2.2 定死（架构师）**；D1~D7 不受影响。若用户对"履约模式下沉到 L4"有异议，可按变更流程改写 I-15 与 §4.9，但会影响二期 `shop_channel_sku` 结构与抓单解析 |
+| **默认结论** | **`product_sku.fulfillment_mode` = 默认值；实际履约模式由 `shop_channel_sku.fulfillment_mode` 承载**；`product_sku_fulfillment` 降级为三期可选扩展（仅在需要同市场双轨时启用） |
+| **备选** | ① 一期就建 `product_sku_fulfillment` 多行表（复杂度前置，但能覆盖同市场双轨）；② 允许为换模式新建 L3（**已否决**，违反 I-12 且编码爆炸） |
+| **理由** | ① 履约模式取决于店铺/市场/平台仓覆盖，本质是"渠道 × 商品"属性；② L4 已有 `(shop_id, seller_sku)` 区间，可直接表达"3 月起 FBA 切 FBM"；③ 不新建 L3，历史订单、库存、成本全部连续；④ 一期无需为"未来可能的多模式"提前造表，符合最小复杂度 |
+| **影响** | 二期 `shop_channel_sku` 增 `fulfillment_mode` 列；拆单引擎取模式时按 I-15 取值链；一期 L3 字段语义收窄为"默认值" |
+| **风险** | 若某市场确需 FBA/FBM 双轨分流（按库存可用量动态选路），L4 单值不够 → 三期启用 `product_sku_fulfillment`，届时 L4 值退化为"该市场首选模式" |
+
 ---
 
 ## 12. 风险登记册
@@ -1747,6 +2097,10 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | R-8 | `shop` / `order` 模块从零起，工期被低估 | 高 | 分期交付 + 每期独立验收断言；一期不承诺抓单闭环 |
 | R-9 | 仓库无 `sql/` 目录、docker-compose 挂载缺失 | 中 | 一期补 `sql/mysql/*.sql` 并修正 compose 挂载路径，纳入 CI 校验 |
 | R-10 | 数据权限规则未注册导致"全员可见全部产品" | 高 | §7.2 配置类 + 单测：不同 dept 用户查询 `page` 结果集不相交 |
+| R-11 | **退货回流闭环未设计**（已知缺口，§6.8） | 高 | 四期补 `return_*` 表与库存回补；三期为退款登记，退货入库人工处理 |
+| R-12 | 金额分摊尾差与平台账单不一致（0.01 级） | 中 | 尾差归最大行（§6.6）；对账作业比对 `order_order` 汇总与 `order_order_fee` 合计，差异超阈值告警 |
+| R-13 | 仓储费口径二选一被同时开启导致重复计费 | 中 | 租户级配置 `cost.warehouse.includeInLanded` 单开关；打开时校验 `order_order_fee(fee_type=4)` 不再重复落库（§6.7.2） |
+| R-14 | 覆盖族无 delete，误操作无法"撤销" | 低 | 覆盖族变更记审计日志（`updater/update_time` + 事件 outbox），以事件回放替代删除 |
 
 ---
 
@@ -1761,6 +2115,7 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | （无） | `product_attr_value` / `_i18n` | 新增：属性值字典 + 多语言 |
 | （无） | `product_size_group` / `_mapping` | 新增：尺码体系映射 |
 | （无） | `product_category` / `product_brand` | 新增：消除悬空引用 |
+| （无） | `product_market_country` | v2.2 新增：`market` ↔ `dest_country` 映射（平台级） |
 | `pdm_sku` | `product_sku` | 前缀变更；`dim_mm`→3 列 + 生成列；`price_baseline`→`standard_cost`（去售价）；补 `sku_type`/`fulfillment_mode`/`stock_mode`/`presale_days`/`owner_user_id`/`dept_id` |
 | （无） | `product_sku_i18n` / `_image` | 新增：多语言、图片 |
 | （无） | `product_sku_cost` | 新增：成本版本（替代 `cost_ref`） |
@@ -1774,6 +2129,7 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | （无） | `shop_channel_sku_price` | 新增：渠道价目 |
 | （无） | `shop_info` / `shop_fx_rate` | 新增：店铺主档、汇率 |
 | `ord_order_item`（v1 仅提及） | `order_order` / `order_order_item` / `order_sub_order` / `order_package` / `order_shipment` / `_item` / `order_after_sale` / `order_parse_exception` | 新增：完整履约四层结构 |
+| （无） | `order_order_fee` | v2.2 新增：佣金/配送费/手续费/仓储费（利润口径） |
 
 ## 附录 B：字典清单（`cbe-dict.sql`）
 
@@ -1785,8 +2141,10 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | `product_sku_type` | 1 备货 / 2 按单生产(POD) / 3 组合装 |
 | `product_fulfillment_mode` | 1 FBA / 2 FBM / 3 3PL / 4 POD / 5 预售 |
 | `product_purchase_type` | 1 备货采购 / 2 一件代发 / 3 自产 |
-| `product_cost_type` | 1 采购 / 2 头程 / 3 关税 / 4 包材 / 5 组装 / 6 其他 |
+| `product_cost_type` | 1 采购 / 2 头程 / 3 关税 / 4 包材 / 5 组装 / 6 其他 / 7 仓储（默认不计入落地成本） |
 | `product_attr_type` | 1 枚举 / 2 文本 / 3 数值 / 4 日期 |
+| `product_customs_mode` | 1 按成分分别申报 / 2 整体申报 |
+| `product_print_method` | DTG / DTF / 刺绣 / UV / 热转印 |
 | `product_compliance_status` | 0 待提交 / 1 已提交 / 2 生效 / 3 过期 / 4 拒绝 |
 | `product_cert_type` | CE / FCC / PSE / CPC / MSDS / UL / RoHS |
 | `product_size_system` | US / EU / UK / JP / CN / universal |
@@ -1796,6 +2154,7 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | `order_package_status` | 0 待打包 / 10 已打包 / 20 已交运 / 30 运输中 / 40 已签收 / 50 异常 |
 | `order_shipment_status` | 0 待发货 / 10 已发货 / 20 已签收 / 30 已退回 |
 | `order_split_reason` | OUT_OF_STOCK / MULTI_WAREHOUSE / BUNDLE_SPLIT / CUSTOMS_SPLIT / PARTIAL_SHIP / AFTER_SALE / PRESALE_DELAY |
+| `order_fee_type` | 1 平台佣金 / 2 履约配送费 / 3 支付手续费 / 4 仓储费 / 5 广告分摊 / 6 其他 |
 
 字典编码统一 `product_*` / `shop_*` / `order_*` 前缀，与 `DictTypeConstants` 常量类一一对应。
 
@@ -1813,12 +2172,16 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | 结算币种 settle_currency | 我方记账币种（默认 CNY） |
 | 区间表 | 用 `effective_from/effective_to` 表达有效期、只增不改的表 |
 | 主数据表 | 允许逻辑删除、编码永不复用的表 |
+| 区间表 | 用 `effective_from/effective_to` 表达有效期、只增不改的表 |
+| 覆盖族 | `(owner, key)` 即业务主键的配置型子表，覆盖更新、不删除（如 i18n、关务要素） |
+| 定制参数 | 买家成交时提供的 POD 输入（图案/文字/位置/工艺），只存在订单行（I-13） |
+| 金额分摊 | 把订单级优惠/运费/费用按规则拆到订单行与子订单，尾差归最大行（§6.6） |
 
 命名规范：表名 `模块_聚合`（下划线小写）；字段 `snake_case`；DO 类 `XxxDO`；VO 分 `XxxSaveReqVO` / `XxxPageReqVO` / `XxxRespVO`；Mapper `XxxMapper`；转换 `XxxConvert`；RPC 接口 `XxxApi` + 实现 `XxxApiImpl`。
 
 ---
 
-## 决策确认记录（D1~D7 已确认，2026-12-29）
+## 决策确认记录（D1~D7 已确认，2026-12-29；D8 于 v2.2 定稿）
 
 | 编号 | 决策点 | 默认结论 | 确认结果 |
 |---|---|---|---|
@@ -1829,10 +2192,11 @@ ADR ↔ v2 章节映射（入库时逐条核对）：
 | D5 | shop / order 是否本期范围 | 三期划分，本期只交付设计 | ✅ 已确认（用户，2026-12-29） |
 | D6 | ADR 是否入库 | 入库，并以 §1 不变量作先行判据 | ✅ 已确认（用户，2026-12-29） |
 | D7 | 表前缀 | `product_` / `shop_` / `order_` | ✅ 已确认（用户，2026-12-29） |
+| D8 | 履约模式承载层（v2.2 新增） | L3 为默认值，实际以 `shop_channel_sku` 承载 | ✅ 已定稿（架构师，2026-12-29，供用户知会） |
 
-**结论**：本文档（v2.1）为**定稿版**，可进入一期开发。实施顺序沿用 §10：建表脚本 → 模块骨架 → L1~L3 → RPC Api → outbox → 前端页面。
+**结论**：本文档（v2.2）为**定稿版**。D1~D7 与 v2.1 完全一致未变；业务主管 v2.1 复核的 8 条 P0 已由 3 完整／5 部分补齐为 8 条全部完整（§0.4），3 条需修正（M-1~M-5）与 5 条建议（S-1~S-5）均已落实，**待业务主管复审**。
 
-**变更控制**：定稿后如需改动上述任一决策，须走变更评审（说明触发原因、影响面、迁移方案），并同步升版本文档至 v2.2+，不得在实现中静默偏离。
+**变更控制**：定稿后如需改动上述任一决策，须走变更评审（说明触发原因、影响面、迁移方案），并同步升版本文档至 v2.3+，不得在实现中静默偏离。
 
 
 
